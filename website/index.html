@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, shrink-to-fit=no">
+
+    <title>Кино-квиз ЦАД — Черняховского, 17</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@1,600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles/main.css">
+</head>
+
+<body>
+    <!-- Киношный фон: луч проектора, зерно плёнки, виньетка -->
+    <div class="projector-beam" aria-hidden="true"></div>
+    <div class="film-grain" aria-hidden="true"></div>
+    <div class="vignette" aria-hidden="true"></div>
+
+    <!-- Киноафиша / шапка -->
+    <header class="marquee">
+        <div class="marquee-strip marquee-strip--top" aria-hidden="true"></div>
+
+        <div class="container marquee-inner">
+            <p class="marquee-kicker">★ Премьера сезона ★</p>
+            <h1 class="marquee-title">Кино-квиз</h1>
+            <p class="marquee-sub">ЦАД · Черняховского, 17</p>
+
+            <div class="marquee-meta">
+                <span class="chip"><span class="chip-dot"></span>27 февраля 2026</span>
+                <span class="chip"><span class="chip-dot"></span>6 частей</span>
+                <span class="chip"><span class="chip-dot"></span>23 Февраля &amp; 8 Марта</span>
+            </div>
+        </div>
+
+        <div class="marquee-strip marquee-strip--bottom" aria-hidden="true"></div>
+    </header>
+
+    <!-- Служебная панель -->
+    <div class="container">
+        <div class="control-panel">
+            <div class="status-info">
+                <span id="lastUpdate" class="last-update">Последнее обновление: --:--:--</span>
+                <span id="connectionStatus" class="status-indicator">
+                    <span class="status-dot"></span>
+                    <span class="status-text">Ожидание…</span>
+                </span>
+            </div>
+            <div class="control-buttons">
+                <div class="auto-refresh-toggle">
+                    <label class="switch" aria-label="Автообновление">
+                        <input type="checkbox" id="autoRefresh" checked>
+                        <span class="slider"></span>
+                    </label>
+                    <span class="switch-label">Автообновление <b>5 сек</b></span>
+                </div>
+                <button id="refreshBtn" class="btn-refresh">
+                    <span class="btn-icon">⟳</span>
+                    <span>Обновить</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <main class="container">
+        <!-- Таблица лидеров -->
+        <section class="leaders-section">
+            <h2 class="section-title">
+                <span class="section-title__main">Главные роли</span>
+                <span class="section-title__sub">таблица лидеров</span>
+            </h2>
+
+            <div id="podium" class="podium"><!-- подиум топ-3 --></div>
+
+            <div class="leaders-table-container">
+                <table id="leadersTable" class="leaders-table">
+                    <thead>
+                        <tr>
+                            <th class="rank-col">Место</th>
+                            <th class="team-col">Команда</th>
+                            <th class="score-col">Баллы</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <!-- Данные загружаются динамически -->
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- Детализация по раундам -->
+        <section class="rounds-section">
+            <h2 class="section-title">
+                <span class="section-title__main">Части фильма</span>
+                <span class="section-title__sub">результаты по раундам</span>
+            </h2>
+
+            <div class="round-tabs">
+                <button class="round-tab active" data-round="all">Все части</button>
+                <button class="round-tab" data-round="1">Часть 1</button>
+                <button class="round-tab" data-round="2">Часть 2</button>
+                <button class="round-tab" data-round="3">Часть 3</button>
+                <button class="round-tab" data-round="4">Часть 4</button>
+                <button class="round-tab" data-round="5">Часть 5</button>
+                <button class="round-tab" data-round="6">Часть 6</button>
+            </div>
+
+            <div class="results-table-container">
+                <table id="resultsTable" class="results-table">
+                    <thead>
+                        <tr class="header-row">
+                            <th class="team-col">Команда</th>
+                            <th class="round-col">Часть</th>
+                            <th class="question-col">Вопрос</th>
+                            <th class="score-col">Баллы</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <!-- Данные загружаются динамически -->
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- Визуализация -->
+        <section class="visualization-section">
+            <h2 class="section-title">
+                <span class="section-title__main">Кассовые сборы</span>
+                <span class="section-title__sub">визуализация результатов</span>
+            </h2>
+            <div class="charts-container">
+                <div class="chart-card">
+                    <h3>Прогресс по частям</h3>
+                    <div class="chart-wrapper">
+                        <canvas id="progressChart"></canvas>
+                    </div>
+                </div>
+                <div class="chart-card">
+                    <h3>Общие баллы команд</h3>
+                    <div class="chart-wrapper">
+                        <canvas id="distributionChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Модальное окно вопроса -->
+    <div class="modal" id="questionModal" role="dialog" aria-modal="true" aria-labelledby="modalQuestionNum">
+        <div class="modal-backdrop" data-close-modal></div>
+        <div class="modal-card">
+            <div class="modal-clap" aria-hidden="true"></div>
+            <button type="button" class="modal-close" data-close-modal aria-label="Закрыть">×</button>
+            <p class="modal-eyebrow">Кадр</p>
+            <h3 class="modal-title">Вопрос <span id="modalQuestionNum"></span></h3>
+            <p id="modalQuestionText" class="modal-text"></p>
+            <button type="button" class="modal-btn" data-close-modal>Закрыть</button>
+        </div>
+    </div>
+
+    <!-- Титры -->
+    <footer class="quiz-footer">
+        <div class="film-strip" aria-hidden="true"></div>
+        <div class="container">
+            <p class="footer-title">Кино-квиз ЦАД</p>
+            <p class="footer-note">Черняховского, 17 · к 23 Февраля и 8 Марта</p>
+            <p class="footer-note footer-note--dim">Данные обновляются в реальном времени из Google Sheets</p>
+        </div>
+    </footer>
+
+    <!-- Скрипты -->
+    <script src="files/jquery.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <script src="js/quiz.js"></script>
+</body>
+
+</html>
