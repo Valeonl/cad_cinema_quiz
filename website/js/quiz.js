@@ -287,63 +287,118 @@ function parseQuizData(rows) {
 // ========================================
 // Обновление таблицы лидеров
 // ========================================
+// Плавное появление только для действительно новых элементов
+function playEnter($el, delay) {
+    $el.addClass('row-enter');
+    $el.css('animation-delay', (delay || 0) + 's');
+    $el.one('animationend', function() {
+        $(this).removeClass('row-enter').css('animation-delay', '');
+    });
+}
+
 function updateLeadersTable() {
     const $tbody = $('#leadersTable tbody');
     const $podium = $('#podium');
-    $tbody.empty();
-    $podium.empty();
 
     // Считаем общий счёт по командам из quizData
     const teamScores = {};
     quizData.forEach(row => {
-        if (!teamScores[row.team]) {
-            teamScores[row.team] = 0;
-        }
-        teamScores[row.team] += row.score;
+        teamScores[row.team] = (teamScores[row.team] || 0) + row.score;
     });
 
-    // Добавляем команды из списка, которых нет в данных (с 0 баллов)
+    // Команды из списка без результатов — с нулём
     teamsList.forEach(team => {
-        if (!teamScores[team]) {
-            teamScores[team] = 0;
-        }
+        if (!(team in teamScores)) teamScores[team] = 0;
     });
 
-    // Сортируем команды по счёту
+    // Сортируем команды по счёту (при равенстве — по алфавиту, чтобы порядок не прыгал)
     const sortedTeams = Object.entries(teamScores)
-        .sort((a, b) => b[1] - a[1])
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ru'))
         .map(([team, score], index) => ({ rank: index + 1, team, score }));
 
     const medals = ['🥇', '🥈', '🥉'];
 
-    // Подиум: топ-3
-    sortedTeams.slice(0, 3).forEach((item, index) => {
-        const $card = $(`
-            <article class="podium-card podium-card--${item.rank}">
-                <span class="podium-rank">${item.rank}</span>
-                <span class="podium-medal">${medals[index]}</span>
-                <h3 class="podium-team">${escapeHtml(item.team)}</h3>
-                <p class="podium-score"><b>${item.score}</b><span>${pluralPoints(item.score)}</span></p>
-            </article>
-        `);
-        $podium.append($card);
+    // ---- Подиум: топ-3 (карточки по местам, обновляем только значения) ----
+    const top = sortedTeams.slice(0, 3);
+    $podium.children('.podium-card').each(function() {
+        const rank = parseInt($(this).data('slot'), 10);
+        if (rank > top.length) $(this).remove();
     });
 
-    // Полная таблица лидеров
+    top.forEach((item, index) => {
+        let $card = $podium.children(`.podium-card[data-slot="${item.rank}"]`);
+        if (!$card.length) {
+            $card = $(`
+                <article class="podium-card podium-card--${item.rank}" data-slot="${item.rank}">
+                    <span class="podium-rank">${item.rank}</span>
+                    <span class="podium-medal">${medals[item.rank - 1]}</span>
+                    <h3 class="podium-team"></h3>
+                    <p class="podium-score"><b></b><span></span></p>
+                </article>
+            `);
+            $podium.append($card);
+            playEnter($card, index * 0.12);
+        }
+        const $team = $card.find('.podium-team');
+        if ($team.text() !== item.team) {
+            $team.text(item.team);
+            $card.attr('data-team', item.team);
+        }
+        $card.find('.podium-score b').text(item.score);
+        $card.find('.podium-score span').text(pluralPoints(item.score));
+    });
+
+    // ---- Полная таблица лидеров: строки keyed by team ----
+    const existing = new Map();
+    $tbody.children('tr').each(function() {
+        const key = $(this).attr('data-team');
+        if (key !== undefined) existing.set(key, $(this));
+    });
+
+    const seen = new Set();
+    let newIndex = 0;
+
     sortedTeams.forEach((item, index) => {
-        const rankClass = item.rank <= 3 ? `rank-${item.rank}` : '';
-        const rankIcon = item.rank === 1 ? '🥇' : item.rank === 2 ? '🥈' : item.rank === 3 ? '🥉' : item.rank;
+        seen.add(item.team);
+        const rankHtml = item.rank <= 3 ? medals[item.rank - 1] : String(item.rank);
+        let $tr = existing.get(item.team);
 
-        const $tr = $(`
-            <tr class="${item.rank === 1 ? 'leader-row' : ''}">
-                <td class="rank-col ${rankClass}">${rankIcon}</td>
-                <td class="team-col">${escapeHtml(item.team)}</td>
-                <td class="score-col">${item.score}</td>
-            </tr>
-        `);
+        if (!$tr) {
+            $tr = $(`
+                <tr data-team="">
+                    <td class="rank-col"></td>
+                    <td class="team-col"></td>
+                    <td class="score-col"></td>
+                </tr>
+            `);
+            $tr.attr('data-team', item.team);
+            $tr.find('.team-col').text(item.team);
+            $tr.find('.rank-col').text(rankHtml);
+            $tr.find('.score-col').text(item.score);
+            $tr.toggleClass('leader-row', item.rank === 1);
+            $tbody.append($tr);
+            playEnter($tr, newIndex * 0.06);
+            newIndex++;
+        } else {
+            const $rank = $tr.find('.rank-col');
+            if ($rank.text() !== rankHtml) $rank.text(rankHtml);
+            const $score = $tr.find('.score-col');
+            if ($score.text() !== String(item.score)) $score.text(item.score);
+            $tr.toggleClass('leader-row', item.rank === 1);
+        }
 
-        $tr.css('animation-delay', `${index * 0.05}s`);
-        $tbody.append($tr);
+        // Аккуратно ставим строку на нужное место (без пересоздания)
+        const $atIndex = $tbody.children('tr').eq(index);
+        if ($atIndex.length && $atIndex[0] !== $tr[0]) {
+            $tr.insertBefore($atIndex);
+        } else if (!$atIndex.length) {
+            $tbody.append($tr);
+        }
+    });
+
+    // Удаляем строки команд, которых больше нет
+    $tbody.children('tr').each(function() {
+        if (!seen.has($(this).attr('data-team'))) $(this).remove();
     });
 }
 
@@ -361,105 +416,134 @@ function pluralPoints(n) {
 // ========================================
 function updateResultsTable() {
     const $tbody = $('#resultsTable tbody');
-    $tbody.empty();
+    const isMobile = $(window).width() <= 768;
 
-    // Фильтруем по раунду
-    let filteredData = quizData;
-    if (currentRound !== 'all') {
-        filteredData = quizData.filter(row => row.round === parseInt(currentRound));
-    }
+    // Собираем строки-дескрипторы: key + содержимое ячеек
+    const items = [];
 
-    // Если это конкретный раунд, показываем все команды с результатами или "нет данных"
+    const pushRow = (key, team, round, questionNum, fullQuestion, questionText, scoreDisplay) => {
+        items.push({
+            key: key,
+            team: team,
+            round: round,
+            questionNum: questionNum,
+            fullQuestion: fullQuestion,
+            questionText: questionText,
+            scoreDisplay: scoreDisplay
+        });
+    };
+
+    const dupCounter = {};
+    const keyFor = (base) => {
+        dupCounter[base] = (dupCounter[base] || 0) + 1;
+        return dupCounter[base] === 1 ? base : `${base}#${dupCounter[base]}`;
+    };
+
     if (currentRound !== 'all') {
         const roundNum = parseInt(currentRound);
-        const isMobile = $(window).width() <= 768;
-        
-        // Для каждого раунда показываем все команды
+        const filteredData = quizData.filter(row => row.round === roundNum);
+
         teamsList.forEach(team => {
             const teamData = filteredData.filter(row => row.team === team);
-            
+
             if (teamData.length === 0) {
-                // Нет данных для этой команды в этом раунде
-                const questionText = isMobile ? '-' : '<em>Нет данных</em>';
-                const $tr = $(`
-                    <tr>
-                        <td class="team-col">${escapeHtml(team)}</td>
-                        <td>${roundNum}</td>
-                        <td class="question-col ${isMobile ? 'clickable' : ''}" ${isMobile ? 'data-question="" data-round="'+roundNum+'" data-num="-"' : ''}>${questionText}</td>
-                        <td class="score-col">0</td>
-                    </tr>
-                `);
-                $tbody.append($tr);
+                pushRow(`${team}|${roundNum}|-`, team, roundNum, '-', '', isMobile ? '-' : 'Нет данных', 0);
             } else {
-                // Есть данные
-                teamData.forEach((row, index) => {
-                    const scoreDisplay = row.score > 0 ? '+' + row.score : row.score;
-                    
-                    // На мобильном показываем только номер вопроса
-                    let questionText;
-                    if (isMobile) {
-                        questionText = `${row.questionNum}`;
-                    } else {
-                        const questionKey = `${row.round}-${row.questionNum}`;
-                        questionText = questionsData[questionKey] || row.question || `Вопрос ${row.questionNum}`;
-                    }
-                    
+                teamData.forEach(row => {
                     const questionKey = `${row.round}-${row.questionNum}`;
                     const fullQuestion = questionsData[questionKey] || row.question || `Вопрос ${row.questionNum}`;
-                    
-                    const $tr = $(`
-                        <tr>
-                            <td class="team-col">${escapeHtml(row.team)}</td>
-                            <td>${row.round}</td>
-                            <td class="question-col ${isMobile ? 'clickable' : ''}" ${isMobile ? 'data-question="'+escapeHtml(fullQuestion)+'" data-round="'+row.round+'" data-num="'+row.questionNum+'"' : ''}>${escapeHtml(questionText)}</td>
-                            <td class="score-col">${scoreDisplay}</td>
-                        </tr>
-                    `);
-                    $tbody.append($tr);
+                    const questionText = isMobile ? String(row.questionNum) : fullQuestion;
+                    const scoreDisplay = row.score > 0 ? '+' + row.score : row.score;
+                    pushRow(keyFor(`${row.team}|${row.round}|${row.questionNum}`), row.team, row.round, row.questionNum, fullQuestion, questionText, scoreDisplay);
                 });
             }
         });
-        return;
-    }
-
-    // Для "Все раунды" показываем только существующие данные
-    if (filteredData.length === 0) {
-        $tbody.append(`
-            <tr>
-                <td colspan="4" class="text-center">Нет данных для отображения</td>
-            </tr>
-        `);
-        return;
-    }
-
-    const isMobile = $(window).width() <= 768;
-
-    filteredData.forEach((row, index) => {
-        const scoreDisplay = row.score > 0 ? '+' + row.score : row.score;
-        
-        // На мобильном показываем только номер вопроса
-        let questionText;
-        if (isMobile) {
-            questionText = `${row.questionNum}`;
-        } else {
+    } else {
+        quizData.forEach(row => {
             const questionKey = `${row.round}-${row.questionNum}`;
-            questionText = questionsData[questionKey] || row.question || `Вопрос ${row.questionNum}`;
-        }
-        
-        const questionKey = `${row.round}-${row.questionNum}`;
-        const fullQuestion = questionsData[questionKey] || row.question || `Вопрос ${row.questionNum}`;
-        
-        const $tr = $(`
-            <tr>
-                <td class="team-col">${escapeHtml(row.team)}</td>
-                <td>${row.round}</td>
-                <td class="question-col ${isMobile ? 'clickable' : ''}" ${isMobile ? 'data-question="'+escapeHtml(fullQuestion)+'" data-round="'+row.round+'" data-num="'+row.questionNum+'"' : ''}>${escapeHtml(questionText)}</td>
-                <td class="score-col">${scoreDisplay}</td>
-            </tr>
-        `);
+            const fullQuestion = questionsData[questionKey] || row.question || `Вопрос ${row.questionNum}`;
+            const questionText = isMobile ? String(row.questionNum) : fullQuestion;
+            const scoreDisplay = row.score > 0 ? '+' + row.score : row.score;
+            pushRow(keyFor(`${row.team}|${row.round}|${row.questionNum}`), row.team, row.round, row.questionNum, fullQuestion, questionText, scoreDisplay);
+        });
+    }
 
-        $tr.css('animation-delay', `${index * 0.05}s`);
-        $tbody.append($tr);
+    // Пустое состояние
+    if (items.length === 0) {
+        if ($tbody.children('tr.empty-row').length === 0) {
+            $tbody.empty().append(`
+                <tr class="empty-row">
+                    <td colspan="4">Нет данных для отображения</td>
+                </tr>
+            `);
+        }
+        return;
+    }
+    $tbody.children('tr.empty-row').remove();
+
+    // Имеющиеся строки по ключу
+    const existing = new Map();
+    $tbody.children('tr').each(function() {
+        const key = $(this).attr('data-key');
+        if (key !== undefined) existing.set(key, $(this));
+    });
+
+    const seen = new Set();
+    let newIndex = 0;
+
+    items.forEach((item, index) => {
+        seen.add(item.key);
+        let $tr = existing.get(item.key);
+
+        if (!$tr) {
+            $tr = $(`
+                <tr data-key="">
+                    <td class="team-col"></td>
+                    <td class="round-col"></td>
+                    <td class="question-col"></td>
+                    <td class="score-col"></td>
+                </tr>
+            `);
+            $tr.attr('data-key', item.key);
+            $tbody.append($tr);
+            playEnter($tr, newIndex * 0.03);
+            newIndex++;
+        }
+
+        // Обновляем только изменившиеся ячейки
+        const $team = $tr.children().eq(0);
+        if ($team.text() !== item.team) $team.text(item.team);
+
+        const $round = $tr.children().eq(1);
+        if ($round.text() !== String(item.round)) $round.text(item.round);
+
+        const $q = $tr.children().eq(2);
+        if ($q.text() !== item.questionText) $q.text(item.questionText);
+        $q.toggleClass('clickable', isMobile && item.fullQuestion !== '');
+        if (isMobile && item.fullQuestion !== '') {
+            $q.attr('data-question', item.fullQuestion);
+            $q.attr('data-round', item.round);
+            $q.attr('data-num', item.questionNum);
+        } else {
+            $q.removeAttr('data-question').removeAttr('data-round').removeAttr('data-num');
+        }
+
+        const $score = $tr.children().eq(3);
+        if ($score.text() !== String(item.scoreDisplay)) $score.text(item.scoreDisplay);
+
+        // Порядок строк
+        const $atIndex = $tbody.children('tr').eq(index);
+        if ($atIndex.length && $atIndex[0] !== $tr[0]) {
+            $tr.insertBefore($atIndex);
+        } else if (!$atIndex.length) {
+            $tbody.append($tr);
+        }
+    });
+
+    // Удаляем устаревшие строки
+    $tbody.children('tr').each(function() {
+        const key = $(this).attr('data-key');
+        if (key !== undefined && !seen.has(key)) $(this).remove();
     });
 }
 
@@ -485,6 +569,25 @@ const TEAM_COLORS = [
     '#f08a4b', '#5aa9e6', '#f472b6', '#7ed957',
     '#ffd166', '#c084fc', '#2dd4bf', '#fb7185'
 ];
+
+// Перенос длинных названий команд на несколько строк (для горизонтальных баров на мобильном)
+function wrapChartLabel(text, maxChars) {
+    const words = String(text).split(/\s+/);
+    const lines = [];
+    let line = '';
+    words.forEach(word => {
+        if (!line) {
+            line = word;
+        } else if ((line + ' ' + word).length <= maxChars) {
+            line += ' ' + word;
+        } else {
+            lines.push(line);
+            line = word;
+        }
+    });
+    if (line) lines.push(line);
+    return lines;
+}
 
 function applyChartTheme() {
     if (typeof Chart === 'undefined') return;
@@ -548,14 +651,20 @@ function updateProgressChart() {
         };
     });
 
+    const labels = rounds.map(r => `Часть ${r}`);
+
+    // Обновляем существующий график без перерисовки-анимации
     if (progressChart) {
-        progressChart.destroy();
+        progressChart.data.labels = labels;
+        progressChart.data.datasets = datasets;
+        progressChart.update('none');
+        return;
     }
 
     progressChart = new Chart(ctx, {
         type: 'line',
         data: {
-            labels: rounds.map(r => `Часть ${r}`),
+            labels,
             datasets
         },
         options: {
@@ -623,27 +732,41 @@ function updateDistributionChart() {
     const labels = teams;
     const data = teams.map(team => teamScores[team] || 0);
     const colors = teams.map((_, i) => TEAM_COLORS[i % TEAM_COLORS.length]);
+    const horizontal = $(window).width() <= 700;
 
-    if (distributionChart) {
+    // Смена ориентации (мобильный/десктоп) — пересоздаём график
+    if (distributionChart && (distributionChart.options.indexAxis === 'y') !== horizontal) {
         distributionChart.destroy();
+        distributionChart = null;
+    }
+
+    const dataset = [{
+        label: 'Общий счёт',
+        data,
+        backgroundColor: colors.map(c => c + 'cc'),
+        borderColor: colors,
+        borderWidth: 1.5,
+        borderRadius: 6,
+        borderSkipped: false,
+        maxBarThickness: 46
+    }];
+
+    // Обновляем существующий график без перерисовки-анимации
+    if (distributionChart) {
+        distributionChart.data.labels = labels;
+        distributionChart.data.datasets = dataset;
+        distributionChart.update('none');
+        return;
     }
 
     distributionChart = new Chart(ctx, {
         type: 'bar',
         data: {
             labels,
-            datasets: [{
-                label: 'Общий счёт',
-                data,
-                backgroundColor: colors.map(c => c + 'cc'),
-                borderColor: colors,
-                borderWidth: 1.5,
-                borderRadius: 6,
-                borderSkipped: false,
-                maxBarThickness: 46
-            }]
+            datasets: dataset
         },
         options: {
+            indexAxis: horizontal ? 'y' : 'x',
             responsive: true,
             maintainAspectRatio: false,
             devicePixelRatio: 2,
@@ -659,7 +782,24 @@ function updateDistributionChart() {
                     cornerRadius: 8
                 }
             },
-            scales: {
+            scales: horizontal ? {
+                x: {
+                    beginAtZero: true,
+                    grid: { color: 'rgba(255, 255, 255, 0.06)' },
+                    ticks: { color: '#8b8478', font: { size: 10 }, precision: 0 }
+                },
+                y: {
+                    grid: { display: false },
+                    ticks: {
+                        color: '#cfc7b8',
+                        font: { size: 10, weight: '600' },
+                        autoSkip: false,
+                        callback: function(value) {
+                            return wrapChartLabel(this.getLabelForValue(value), 16);
+                        }
+                    }
+                }
+            } : {
                 y: {
                     beginAtZero: true,
                     grid: { color: 'rgba(255, 255, 255, 0.06)' },
