@@ -296,6 +296,11 @@ function playEnter($el, delay) {
     });
 }
 
+function rankLabel(rank) {
+    const medals = ['🥇', '🥈', '🥉'];
+    return rank >= 1 && rank <= 3 ? medals[rank - 1] : String(rank);
+}
+
 function updateLeadersTable() {
     const $tbody = $('#leadersTable tbody');
     const $podium = $('#podium');
@@ -311,27 +316,40 @@ function updateLeadersTable() {
         if (!(team in teamScores)) teamScores[team] = 0;
     });
 
-    // Сортируем команды по счёту (при равенстве — по алфавиту, чтобы порядок не прыгал)
+    // Сортируем по счёту; при равенстве — по алфавиту, чтобы порядок не прыгал.
+    // Места: одинаковое число баллов — одинаковое место (1, 2, 3, 3, 5, ...).
     const sortedTeams = Object.entries(teamScores)
-        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ru'))
-        .map(([team, score], index) => ({ rank: index + 1, team, score }));
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ru'));
 
-    const medals = ['🥇', '🥈', '🥉'];
+    let prevScore = null;
+    let prevRank = 0;
+    const rankedTeams = sortedTeams.map(([team, score], index) => {
+        let rank;
+        if (prevScore !== null && score === prevScore) {
+            rank = prevRank;
+        } else {
+            rank = index + 1;
+            prevScore = score;
+            prevRank = rank;
+        }
+        return { rank, team, score };
+    });
 
-    // ---- Подиум: топ-3 (карточки по местам, обновляем только значения) ----
-    const top = sortedTeams.slice(0, 3);
+    // ---- Подиум: 3 позиции, место берём из общего рейтинга (с учётом ничьих) ----
+    const top = rankedTeams.slice(0, 3);
     $podium.children('.podium-card').each(function() {
-        const rank = parseInt($(this).data('slot'), 10);
-        if (rank > top.length) $(this).remove();
+        const pos = parseInt($(this).attr('data-pos'), 10);
+        if (pos > top.length) $(this).remove();
     });
 
     top.forEach((item, index) => {
-        let $card = $podium.children(`.podium-card[data-slot="${item.rank}"]`);
+        const pos = index + 1;
+        let $card = $podium.children(`.podium-card[data-pos="${pos}"]`);
         if (!$card.length) {
             $card = $(`
-                <article class="podium-card podium-card--${item.rank}" data-slot="${item.rank}">
-                    <span class="podium-rank">${item.rank}</span>
-                    <span class="podium-medal">${medals[item.rank - 1]}</span>
+                <article class="podium-card" data-pos="${pos}">
+                    <span class="podium-rank"></span>
+                    <span class="podium-medal"></span>
                     <h3 class="podium-team"></h3>
                     <p class="podium-score"><b></b><span></span></p>
                 </article>
@@ -339,11 +357,15 @@ function updateLeadersTable() {
             $podium.append($card);
             playEnter($card, index * 0.12);
         }
+        // Класс места (цвет карточки) и подписи
+        $card.removeClass('podium-card--1 podium-card--2 podium-card--3')
+             .addClass('podium-card--' + Math.min(item.rank, 3));
+        const $rank = $card.find('.podium-rank');
+        if ($rank.text() !== String(item.rank)) $rank.text(item.rank);
+        const $medal = $card.find('.podium-medal');
+        if ($medal.text() !== rankLabel(item.rank)) $medal.text(rankLabel(item.rank));
         const $team = $card.find('.podium-team');
-        if ($team.text() !== item.team) {
-            $team.text(item.team);
-            $card.attr('data-team', item.team);
-        }
+        if ($team.text() !== item.team) $team.text(item.team);
         $card.find('.podium-score b').text(item.score);
         $card.find('.podium-score span').text(pluralPoints(item.score));
     });
@@ -358,9 +380,9 @@ function updateLeadersTable() {
     const seen = new Set();
     let newIndex = 0;
 
-    sortedTeams.forEach((item, index) => {
+    rankedTeams.forEach((item, index) => {
         seen.add(item.team);
-        const rankHtml = item.rank <= 3 ? medals[item.rank - 1] : String(item.rank);
+        const rankHtml = rankLabel(item.rank);
         let $tr = existing.get(item.team);
 
         if (!$tr) {

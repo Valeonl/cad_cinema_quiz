@@ -414,11 +414,15 @@ section { margin-bottom: 3.2rem; }
     background: linear-gradient(160deg, rgba(64, 50, 22, 0.95), rgba(22, 18, 12, 0.96));
     border-color: rgba(232, 179, 75, 0.55);
     box-shadow: 0 22px 60px rgba(232, 179, 75, 0.16), var(--shadow);
-    order: 2;
 }
 
-.podium-card--2 { order: 1; border-color: rgba(200, 205, 215, 0.28); }
-.podium-card--3 { order: 3; border-color: rgba(205, 135, 80, 0.32); }
+.podium-card--2 { border-color: rgba(200, 205, 215, 0.28); }
+.podium-card--3 { border-color: rgba(205, 135, 80, 0.32); }
+
+/* Порядок карточек по позициям: 2-е место слева, 1-е в центре, 3-е справа */
+.podium-card[data-pos="2"] { order: 1; }
+.podium-card[data-pos="1"] { order: 2; }
+.podium-card[data-pos="3"] { order: 3; }
 
 .podium-card--2::before { background: linear-gradient(90deg, transparent, #cfd6e2, transparent); }
 .podium-card--3::before { background: linear-gradient(90deg, transparent, #cd8750, transparent); }
@@ -863,7 +867,8 @@ section { margin-bottom: 3.2rem; }
     .section-title__sub { font-size: 0.86rem; }
 
     .podium { grid-template-columns: 1fr; align-items: stretch; gap: 0.8rem; }
-    .podium-card--1, .podium-card--2, .podium-card--3 { order: initial; }
+    .podium-card--1, .podium-card--2, .podium-card--3,
+    .podium-card[data-pos="1"], .podium-card[data-pos="2"], .podium-card[data-pos="3"] { order: initial; }
     .podium-card--1 { padding-top: 1.5rem; }
     .podium-card { display: grid; grid-template-columns: auto 1fr auto; align-items: center; text-align: left; gap: 0.9rem; padding: 1.1rem 1.1rem; }
     .podium-medal { margin: 0; font-size: 1.6rem; }
