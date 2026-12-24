@@ -658,6 +658,14 @@ section { margin-bottom: 3.2rem; }
     text-underline-offset: 4px;
 }
 
+/* баллы за вопрос ещё не выставлены — вопрос скрыт до конца раунда */
+.results-table .question-col.q-hidden {
+    color: var(--muted);
+    opacity: 0.6;
+    cursor: default;
+    user-select: none;
+}
+
 .results-table td[colspan] {
     text-align: center;
     color: var(--muted);

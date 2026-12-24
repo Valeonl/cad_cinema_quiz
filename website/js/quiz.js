@@ -269,7 +269,11 @@ function parseQuizData(rows) {
         const roundName = row[2] || '';               // Название раунда
         const questionNum = parseInt(row[3]) || 0;    // Номер вопроса в раунде
         const question = row[4] || '';                // Текст вопроса
-        const score = parseFloat(row[5]) || 0;        // Полученные баллы (столбец F, индекс 5)
+        // Столбец F: если клетка с баллами ПУСТАЯ — вопрос ещё не разыгран,
+        // его текст показывать нельзя (см. updateResultsTable).
+        const rawScore = (row[5] === undefined || row[5] === null) ? '' : String(row[5]).trim();
+        const scored = rawScore !== '';
+        const score = scored ? (parseFloat(rawScore) || 0) : 0;
 
         data.push({
             team,
@@ -277,7 +281,8 @@ function parseQuizData(rows) {
             roundName,
             questionNum,
             question,
-            score
+            score,
+            scored
         });
     }
 
@@ -473,8 +478,10 @@ function updateResultsTable() {
             } else {
                 teamData.forEach(row => {
                     const questionKey = `${row.round}-${row.questionNum}`;
-                    const fullQuestion = questionsData[questionKey] || row.question || `Вопрос ${row.questionNum}`;
-                    const questionText = isMobile ? String(row.questionNum) : fullQuestion;
+                    // баллы ещё не выставлены → вопрос скрыт до конца раунда
+                    const visible = row.scored;
+                    const fullQuestion = visible ? (questionsData[questionKey] || row.question || `Вопрос ${row.questionNum}`) : '';
+                    const questionText = visible ? (isMobile ? String(row.questionNum) : fullQuestion) : '—';
                     const scoreDisplay = row.score > 0 ? '+' + row.score : row.score;
                     pushRow(keyFor(`${row.team}|${row.round}|${row.questionNum}`), row.team, row.round, row.questionNum, fullQuestion, questionText, scoreDisplay);
                 });
@@ -483,8 +490,9 @@ function updateResultsTable() {
     } else {
         quizData.forEach(row => {
             const questionKey = `${row.round}-${row.questionNum}`;
-            const fullQuestion = questionsData[questionKey] || row.question || `Вопрос ${row.questionNum}`;
-            const questionText = isMobile ? String(row.questionNum) : fullQuestion;
+            const visible = row.scored;
+            const fullQuestion = visible ? (questionsData[questionKey] || row.question || `Вопрос ${row.questionNum}`) : '';
+            const questionText = visible ? (isMobile ? String(row.questionNum) : fullQuestion) : '—';
             const scoreDisplay = row.score > 0 ? '+' + row.score : row.score;
             pushRow(keyFor(`${row.team}|${row.round}|${row.questionNum}`), row.team, row.round, row.questionNum, fullQuestion, questionText, scoreDisplay);
         });
@@ -541,6 +549,10 @@ function updateResultsTable() {
 
         const $q = $tr.children().eq(2);
         if ($q.text() !== item.questionText) $q.text(item.questionText);
+        const hiddenQ = item.fullQuestion === '';
+        $q.toggleClass('q-hidden', hiddenQ);
+        if (hiddenQ) $q.attr('title', 'Вопрос откроется после выставления баллов за раунд');
+        else $q.removeAttr('title');
         $q.toggleClass('clickable', isMobile && item.fullQuestion !== '');
         if (isMobile && item.fullQuestion !== '') {
             $q.attr('data-question', item.fullQuestion);
